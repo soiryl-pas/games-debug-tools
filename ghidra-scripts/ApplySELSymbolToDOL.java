@@ -2,6 +2,8 @@
 //and applies the symbols to one section of the DOL.
 //For this to work, one memory block should line up with the
 //target section.
+//
+//It also automatically tries to demangle the symbol with DemanglerCmd.
 //@author Soiryl
 //@category Wii
 //@keybinding 
@@ -25,6 +27,8 @@ import ghidra.program.model.symbol.*;
 import ghidra.program.model.scalar.*;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.address.*;
+
+import ghidra.app.cmd.label.*;
 
 import java.io.*;
 import java.nio.*;
@@ -104,6 +108,8 @@ public class ApplySELSymbolToDOL extends GhidraScript {
     }
 
     public void run() throws Exception {
+        FunctionManager functionManager = this.currentProgram.getFunctionManager();
+
         File selfile = this.askFile("SEL File Selection", "Use");
         RSO sel = new RSO(selfile, this);
         List<Pair<String, Integer>> symbolTable = sel.getSymbolTable();
@@ -125,6 +131,15 @@ public class ApplySELSymbolToDOL extends GhidraScript {
             this.printf("[LOG]\tApplying symbol %s at Address %s.\n", symbolName, symbolAddress.toString(true));
             try {
                 this.createLabel(symbolAddress, symbolName, true);
+                if (functionManager.getFunctionAt(symbolAddress) != null) {
+                    // Remove function first, otherwise the new function signature cannot be applied
+                    functionManager.removeFunction(symbolAddress);
+                }
+                DemanglerCmd cmd = new DemanglerCmd(symbolAddress, symbolName);
+                boolean demangleSuccess = cmd.applyTo(this.currentProgram, this.monitor);
+                if (demangleSuccess) {
+                    this.printf("[LOG]\tDemangled %s -> %s\n", symbolName, cmd.getResult());
+                }
             } catch (Exception e) {
                 this.printf("[WARN]\tException when applying symbol %s:\n%s\n", symbolName, e);
             }
